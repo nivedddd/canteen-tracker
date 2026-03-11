@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Canteen Admin</title>
+    <style>
+        body { font-family: Arial, sans-serif; background-color: #f1f5f9; padding: 40px; text-align: center; }
+        .admin-box { background: white; padding: 30px; border-radius: 10px; max-width: 400px; margin: 0 auto; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        input { width: 80%; padding: 15px; margin-bottom: 15px; font-size: 18px; border: 2px solid #cbd5e1; border-radius: 8px; }
+        button { background-color: #8b5cf6; color: white; border: none; padding: 15px; font-size: 18px; font-weight: bold; width: 90%; border-radius: 8px; cursor: pointer; }
+        button:hover { background-color: #7c3aed; }
+        #msg { margin-top: 15px; font-weight: bold; color: #16a34a; }
+    </style>
+</head>
+<body>
+
+    <div class="admin-box">
+        <h1>⚙️ Canteen Admin</h1>
+        <p>Add new items to the live menu</p>
+        
+        <input type="text" id="itemName" placeholder="Item Name (e.g. Vada)">
+        <input type="number" id="itemPrice" placeholder="Price (e.g. 15)">
+        <button onclick="addMenuItem()">Save to Database</button>
+        
+        <div id="msg"></div>
+    </div>
+
+    <script>
+        async function addMenuItem() {
+            const name = document.getElementById("itemName").value;
+            const price = document.getElementById("itemPrice").value;
+            
+            if (!name || !price) {
+                alert("Please fill in both fields!");
+                return;
+            }
+
+            try {
+                const response = await fetch("/add-menu-item", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name: name, price: parseInt(price) })
+                });
+                
+                const data = await response.json();
+                document.getElementById("msg").innerText = data.message;
+                
+                // Clear the boxes for the next item
+                document.getElementById("itemName").value = "";
+                document.getElementById("itemPrice").value = "";
+            } catch (error) {
+                console.error("Error:", error);
+            }
+        }
+    </script>
+</body>
+</html>

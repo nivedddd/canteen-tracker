@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Order Tracker</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0f172a">
+
+    <style>
+        * { box-sizing: border-box; font-family: sans-serif; }
+        body { background: #f1f5f9; display: flex; justify-content: center; padding: 20px; margin: 0; }
+        .card { background: white; padding: 30px; border-radius: 20px; width: 100%; max-width: 400px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
+        .status-dot { width: 12px; height: 12px; border-radius: 50%; background: red; display: inline-block; margin-bottom: 10px; }
+        .online { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+        input { width: 100%; padding: 15px; font-size: 20px; margin: 20px 0; border: 2px solid #e2e8f0; border-radius: 10px; text-align: center; }
+        button { width: 100%; padding: 15px; background: #0f172a; color: white; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; }
+        #status-display { margin-top: 20px; font-weight: bold; font-size: 20px; display: none; padding: 15px; border-radius: 10px; }
+        .ready { background: #dcfce7; color: #16a34a; }
+        .preparing { background: #fef9c3; color: #a16207; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div id="dot" class="status-dot"></div>
+        <h1>Order Tracker</h1>
+        <input type="number" id="tokenInput" placeholder="Enter Token #">
+        <button onclick="trackOrder()">Track My Order</button>
+        <div id="status-display"></div>
+    </div>
+
+    <script>
+        let currentToken = null;
+
+        // Smart WebSocket Connection
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+
+        socket.onopen = () => document.getElementById('dot').classList.add('online');
+        socket.onclose = () => document.getElementById('dot').classList.remove('online');
+
+        socket.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+            if (currentToken && data.token_number == currentToken && data.status === 'ready') {
+                updateUI('ready', '✅ YOUR ORDER IS READY!');
+                alert("Order #" + currentToken + " is ready!");
+            }
+        };
+
+        async function trackOrder() {
+            const val = document.getElementById('tokenInput').value;
+            if(!val) return;
+            currentToken = val;
+
+            try {
+                const res = await fetch(`/order-status/${currentToken}`);
+                const data = await res.json();
+                updateUI(data.status, data.status === 'ready' ? '✅ READY!' : '👨‍🍳 PREPARING...');
+            } catch (e) {
+                alert("Order not found");
+            }
+        }
+
+        function updateUI(status, text) {
+            const display = document.getElementById('status-display');
+            display.style.display = 'block';
+            display.className = status;
+            display.innerText = text;
+        }
+    </script>
+</body>
+</html>

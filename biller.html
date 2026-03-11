@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Canteen POS - Pro</title>
+    <style>
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 0; }
+        body { background-color: #f8fafc; display: flex; height: 100vh; color: #0f172a; }
+        
+        /* Left Side: Menu Grid */
+        .menu-section { flex: 2; padding: 30px; overflow-y: auto; }
+        .header { margin-bottom: 30px; }
+        .header h1 { font-size: 32px; font-weight: 800; color: #1e293b; }
+        .header p { color: #64748b; font-size: 16px; margin-top: 5px; }
+        
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 20px; }
+        .item-btn { 
+            background: white; border: 2px solid transparent; padding: 25px 20px; 
+            border-radius: 20px; cursor: pointer; transition: all 0.2s; 
+            box-shadow: 0 4px 6px rgba(0,0,0,0.02); display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .item-btn:hover { transform: translateY(-3px); box-shadow: 0 10px 15px rgba(0,0,0,0.05); border-color: #cbd5e1; }
+        .item-btn:active { transform: translateY(0); }
+        .item-name { font-size: 20px; font-weight: 700; color: #1e293b; margin-bottom: 8px; }
+        .item-price { color: #2563eb; font-weight: 800; font-size: 18px; background: #eff6ff; padding: 4px 12px; border-radius: 12px; }
+
+        /* Right Side: Order Panel */
+        .order-section { flex: 1; background: white; padding: 30px; box-shadow: -10px 0 30px rgba(0,0,0,0.03); display: flex; flex-direction: column; border-left: 1px solid #e2e8f0; }
+        .order-section h2 { font-size: 24px; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 2px solid #f1f5f9; }
+        
+        #order-list { flex-grow: 1; overflow-y: auto; }
+        .order-item { display: flex; justify-content: space-between; align-items: center; padding: 15px 0; border-bottom: 1px solid #f1f5f9; font-size: 18px; font-weight: 500; }
+        .order-item-qty { background: #1e293b; color: white; padding: 4px 10px; border-radius: 8px; font-size: 14px; margin-right: 15px; }
+        
+        .total-box { background: #f8fafc; padding: 20px; border-radius: 16px; margin-top: 20px; }
+        .total-line { display: flex; justify-content: space-between; font-size: 24px; font-weight: 800; color: #0f172a; }
+        
+        .send-btn { 
+            background-color: #2563eb; color: white; border: none; padding: 20px; 
+            font-size: 20px; font-weight: 800; border-radius: 16px; cursor: pointer; 
+            width: 100%; margin-top: 15px; transition: 0.2s; box-shadow: 0 10px 20px rgba(37, 99, 235, 0.2);
+        }
+        .send-btn:hover { background-color: #1d4ed8; transform: translateY(-2px); }
+    </style>
+</head>
+<body>
+
+    <div class="menu-section">
+        <div class="header">
+            <h1>Point of Sale</h1>
+            <p>Tap items to add them to the current order.</p>
+        </div>
+        <div class="grid" id="menu-board">
+            <p>Loading menu from database...</p>
+        </div>
+    </div>
+
+    <div class="order-section">
+        <h2>Current Order</h2>
+        <div id="order-list"></div>
+        
+        <div class="total-box">
+            <div class="total-line">
+                <span>Total</span>
+                <span id="total-price">₹0</span>
+            </div>
+        </div>
+        <button class="send-btn" onclick="sendOrder()">SEND TO KITCHEN</button>
+    </div>
+
+    <script>
+        let currentOrder = [];
+        let currentTotal = 0;
+
+        async function loadMenu() {
+            try {
+                const response = await fetch("/menu");
+                const menuItems = await response.json();
+                const board = document.getElementById("menu-board");
+                board.innerHTML = ""; 
+
+                menuItems.forEach(item => {
+                    board.innerHTML += `
+                        <button class="item-btn" onclick="addItem('${item.name}', ${item.price})">
+                            <span class="item-name">${item.name}</span>
+                            <span class="item-price">₹${item.price}</span>
+                        </button>`;
+                });
+            } catch (error) {
+                document.getElementById("menu-board").innerHTML = "<p>Error loading menu.</p>";
+            }
+        }
+
+        function addItem(itemName, itemPrice) {
+            let existingItem = currentOrder.find(i => i.name === itemName);
+            if (existingItem) { existingItem.qty += 1; } 
+            else { currentOrder.push({ name: itemName, qty: 1, price: itemPrice }); }
+            currentTotal += itemPrice; 
+            renderOrder();
+        }
+
+        function renderOrder() {
+            const list = document.getElementById("order-list");
+            list.innerHTML = "";
+            currentOrder.forEach(item => {
+                list.innerHTML += `
+                    <div class="order-item">
+                        <div><span class="order-item-qty">${item.qty}x</span> ${item.name}</div> 
+                        <div>₹${item.price * item.qty}</div>
+                    </div>`;
+            });
+            document.getElementById("total-price").innerText = "₹" + currentTotal;
+        }
+
+        async function sendOrder() {
+            if (currentOrder.length === 0) return alert("Add some items first!");
+            try {
+                const response = await fetch("/create-order", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ items: currentOrder })
+                });
+                const data = await response.json();
+                alert("Success! Token Number: #" + data.token_number);
+                currentOrder = []; currentTotal = 0; renderOrder();
+            } catch (error) { alert("Failed to connect to server."); }
+        }
+
+        loadMenu();
+    </script>
+</body>
+</html>

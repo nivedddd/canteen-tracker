@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kitchen Display - Pro</title>
+    <style>
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 0; }
+        body { background-color: #0f172a; color: #f8fafc; padding: 30px; }
+        
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; border-bottom: 2px solid #1e293b; padding-bottom: 20px; }
+        .header h1 { font-size: 32px; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+        .live-indicator { background: #ef4444; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 10px rgba(239,68,68,0.6); animation: pulse 2s infinite; }
+        
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 25px; }
+        
+        .ticket { background-color: #1e293b; border-radius: 16px; border-top: 6px solid #fbbf24; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 10px 15px rgba(0,0,0,0.3); animation: slideIn 0.3s ease-out; }
+        .ticket-header { background: #334155; padding: 15px 20px; font-size: 28px; font-weight: 800; color: #facc15; display: flex; justify-content: space-between; }
+        .ticket-time { font-size: 14px; color: #94a3b8; font-weight: 500; align-self: center; }
+        
+        .item-list { padding: 20px; flex-grow: 1; }
+        .item { font-size: 22px; margin-bottom: 12px; display: flex; align-items: flex-start; font-weight: 600; }
+        .qty { background: #fbbf24; color: #0f172a; padding: 2px 10px; border-radius: 6px; font-size: 18px; margin-right: 15px; font-weight: 800; }
+        
+        .ready-btn { background-color: #22c55e; color: white; border: none; padding: 20px; font-size: 20px; font-weight: 800; cursor: pointer; width: 100%; transition: 0.2s; text-transform: uppercase; letter-spacing: 1px; }
+        .ready-btn:hover { background-color: #16a34a; }
+        
+        .empty-state { grid-column: 1 / -1; text-align: center; margin-top: 100px; color: #475569; }
+        .empty-state h2 { font-size: 32px; margin-bottom: 10px; }
+        
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+        @keyframes slideIn { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1><div class="live-indicator"></div> KITCHEN DISPLAY</h1>
+    </div>
+
+    <div class="grid" id="ticket-board">
+        <div class="empty-state">
+            <h2>🍽️ No Active Orders</h2>
+            <p>Waiting for the front counter...</p>
+        </div>
+    </div>
+
+    <script>
+        async function fetchOrders() {
+            try {
+                const response = await fetch("/kitchen-display");
+                const data = await response.json();
+                renderTickets(data.orders);
+            } catch (error) {
+                console.error("Error fetching orders:", error);
+            }
+        }
+
+        function renderTickets(orders) {
+            const board = document.getElementById("ticket-board");
+
+            if (orders.length === 0) {
+                board.innerHTML = `
+                    <div class="empty-state">
+                        <h2>🍽️ Kitchen is Clear!</h2>
+                        <p>Waiting for new orders...</p>
+                    </div>`;
+                return;
+            }
+
+            // Only redraw if the number of orders changed to prevent annoying screen flashing
+            let newHTML = "";
+            orders.forEach(order => {
+                let itemsHTML = "";
+                order.items.forEach(item => {
+                    itemsHTML += `
+                        <div class="item">
+                            <span class="qty">${item.qty}x</span> 
+                            <span>${item.name}</span>
+                        </div>`;
+                });
+
+                newHTML += `
+                    <div class="ticket">
+                        <div class="ticket-header">
+                            <span>#${order.token_number}</span>
+                            <span class="ticket-time">NEW</span>
+                        </div>
+                        <div class="item-list">${itemsHTML}</div>
+                        <button class="ready-btn" onclick="markReady(${order.token_number})">MARK READY</button>
+                    </div>
+                `;
+            });
+            
+            board.innerHTML = newHTML;
+        }
+
+        async function markReady(tokenNumber) {
+            try {
+                await fetch("/mark-ready/" + tokenNumber, { method: "POST" });
+                fetchOrders(); // Instantly remove the ticket from the screen
+            } catch (error) {
+                console.error("Error marking ready:", error);
+            }
+        }
+
+        // Fetch new orders every 2 seconds
+        setInterval(fetchOrders, 2000);
+        fetchOrders();
+    </script>
+</body>
+</html>
