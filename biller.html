@@ -78,14 +78,24 @@
                 const response = await fetch("/menu");
                 const menuItems = await response.json();
                 const board = document.getElementById("menu-board");
-                board.innerHTML = ""; 
+                board.innerHTML = "";
 
                 menuItems.forEach(item => {
-                    board.innerHTML += `
-                        <button class="item-btn" onclick="addItem('${item.name}', ${item.price})">
-                            <span class="item-name">${item.name}</span>
-                            <span class="item-price">₹${item.price}</span>
-                        </button>`;
+                    const btn = document.createElement("button");
+                    btn.className = "item-btn";
+                    btn.addEventListener("click", () => addItem(item.name, item.price));
+
+                    const nameSpan = document.createElement("span");
+                    nameSpan.className = "item-name";
+                    nameSpan.textContent = item.name;
+
+                    const priceSpan = document.createElement("span");
+                    priceSpan.className = "item-price";
+                    priceSpan.textContent = "₹" + item.price;
+
+                    btn.appendChild(nameSpan);
+                    btn.appendChild(priceSpan);
+                    board.appendChild(btn);
                 });
             } catch (error) {
                 document.getElementById("menu-board").innerHTML = "<p>Error loading menu.</p>";
@@ -104,11 +114,22 @@
             const list = document.getElementById("order-list");
             list.innerHTML = "";
             currentOrder.forEach(item => {
-                list.innerHTML += `
-                    <div class="order-item">
-                        <div><span class="order-item-qty">${item.qty}x</span> ${item.name}</div> 
-                        <div>₹${item.price * item.qty}</div>
-                    </div>`;
+                const div = document.createElement("div");
+                div.className = "order-item";
+
+                const left = document.createElement("div");
+                const qtySpan = document.createElement("span");
+                qtySpan.className = "order-item-qty";
+                qtySpan.textContent = item.qty + "x";
+                left.appendChild(qtySpan);
+                left.appendChild(document.createTextNode(" " + item.name));
+
+                const right = document.createElement("div");
+                right.textContent = "₹" + (item.price * item.qty);
+
+                div.appendChild(left);
+                div.appendChild(right);
+                list.appendChild(div);
             });
             document.getElementById("total-price").innerText = "₹" + currentTotal;
         }
@@ -119,9 +140,13 @@
                 const response = await fetch("/create-order", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ items: currentOrder })
+                    body: JSON.stringify({ items: currentOrder.map(i => ({ name: i.name, qty: i.qty })) })
                 });
                 const data = await response.json();
+                if (!response.ok) {
+                    alert("Error: " + (data.detail || "Unknown error"));
+                    return;
+                }
                 alert("Success! Token Number: #" + data.token_number);
                 currentOrder = []; currentTotal = 0; renderOrder();
             } catch (error) { alert("Failed to connect to server."); }

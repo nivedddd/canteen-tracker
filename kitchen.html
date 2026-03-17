@@ -60,45 +60,71 @@
             const board = document.getElementById("ticket-board");
 
             if (orders.length === 0) {
-                board.innerHTML = `
-                    <div class="empty-state">
-                        <h2>🍽️ Kitchen is Clear!</h2>
-                        <p>Waiting for new orders...</p>
-                    </div>`;
+                board.innerHTML = "";
+                const emptyDiv = document.createElement("div");
+                emptyDiv.className = "empty-state";
+                const h2 = document.createElement("h2");
+                h2.textContent = "🍽️ Kitchen is Clear!";
+                const p = document.createElement("p");
+                p.textContent = "Waiting for new orders...";
+                emptyDiv.appendChild(h2);
+                emptyDiv.appendChild(p);
+                board.appendChild(emptyDiv);
                 return;
             }
 
-            // Only redraw if the number of orders changed to prevent annoying screen flashing
-            let newHTML = "";
+            board.innerHTML = "";
             orders.forEach(order => {
-                let itemsHTML = "";
+                const ticket = document.createElement("div");
+                ticket.className = "ticket";
+
+                // Header
+                const header = document.createElement("div");
+                header.className = "ticket-header";
+                const tokenSpan = document.createElement("span");
+                tokenSpan.textContent = "#" + order.token_number;
+                const timeSpan = document.createElement("span");
+                timeSpan.className = "ticket-time";
+                timeSpan.textContent = "NEW";
+                header.appendChild(tokenSpan);
+                header.appendChild(timeSpan);
+
+                // Items
+                const itemList = document.createElement("div");
+                itemList.className = "item-list";
                 order.items.forEach(item => {
-                    itemsHTML += `
-                        <div class="item">
-                            <span class="qty">${item.qty}x</span> 
-                            <span>${item.name}</span>
-                        </div>`;
+                    const itemDiv = document.createElement("div");
+                    itemDiv.className = "item";
+
+                    const qtySpan = document.createElement("span");
+                    qtySpan.className = "qty";
+                    qtySpan.textContent = item.qty + "x";
+
+                    const nameSpan = document.createElement("span");
+                    nameSpan.textContent = item.name;
+
+                    itemDiv.appendChild(qtySpan);
+                    itemDiv.appendChild(nameSpan);
+                    itemList.appendChild(itemDiv);
                 });
 
-                newHTML += `
-                    <div class="ticket">
-                        <div class="ticket-header">
-                            <span>#${order.token_number}</span>
-                            <span class="ticket-time">NEW</span>
-                        </div>
-                        <div class="item-list">${itemsHTML}</div>
-                        <button class="ready-btn" onclick="markReady(${order.token_number})">MARK READY</button>
-                    </div>
-                `;
+                // Ready button
+                const readyBtn = document.createElement("button");
+                readyBtn.className = "ready-btn";
+                readyBtn.textContent = "MARK READY";
+                readyBtn.addEventListener("click", () => markReady(order.token_number));
+
+                ticket.appendChild(header);
+                ticket.appendChild(itemList);
+                ticket.appendChild(readyBtn);
+                board.appendChild(ticket);
             });
-            
-            board.innerHTML = newHTML;
         }
 
         async function markReady(tokenNumber) {
             try {
                 await fetch("/mark-ready/" + tokenNumber, { method: "POST" });
-                fetchOrders(); // Instantly remove the ticket from the screen
+                fetchOrders();
             } catch (error) {
                 console.error("Error marking ready:", error);
             }

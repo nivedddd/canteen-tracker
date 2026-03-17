@@ -3,70 +3,146 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Order Tracker</title>
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="theme-color" content="#0f172a">
-
+    <title>Live Order Tracker</title>
     <style>
-        * { box-sizing: border-box; font-family: sans-serif; }
-        body { background: #f1f5f9; display: flex; justify-content: center; padding: 20px; margin: 0; }
-        .card { background: white; padding: 30px; border-radius: 20px; width: 100%; max-width: 400px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
-        .status-dot { width: 12px; height: 12px; border-radius: 50%; background: red; display: inline-block; margin-bottom: 10px; }
-        .online { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
-        input { width: 100%; padding: 15px; font-size: 20px; margin: 20px 0; border: 2px solid #e2e8f0; border-radius: 10px; text-align: center; }
-        button { width: 100%; padding: 15px; background: #0f172a; color: white; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; }
-        #status-display { margin-top: 20px; font-weight: bold; font-size: 20px; display: none; padding: 15px; border-radius: 10px; }
-        .ready { background: #dcfce7; color: #16a34a; }
-        .preparing { background: #fef9c3; color: #a16207; }
+        * { box-sizing: border-box; font-family: -apple-system, sans-serif; }
+        body { background: linear-gradient(135deg, #f6f8fd 0%, #f1f5f9 100%); display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; }
+        .tracker-card { background: white; width: 100%; max-width: 400px; padding: 40px 30px; border-radius: 24px; box-shadow: 0 20px 40px rgba(0,0,0,0.08); text-align: center; position: relative; }
+        .ws-status { position: absolute; top: 20px; right: 20px; width: 12px; height: 12px; border-radius: 50%; background-color: #ef4444; box-shadow: 0 0 8px rgba(239, 68, 68, 0.5); }
+        .ws-connected { background-color: #22c55e; box-shadow: 0 0 8px rgba(34, 197, 94, 0.5); }
+        h1 { color: #0f172a; font-size: 26px; margin: 0 0 10px 0; }
+        p { color: #64748b; margin-bottom: 30px; font-size: 16px; }
+        input { width: 100%; padding: 18px; font-size: 24px; text-align: center; font-weight: bold; border: 2px solid #e2e8f0; border-radius: 16px; margin-bottom: 20px; outline: none; }
+        button { background-color: #0f172a; color: white; border: none; padding: 18px; font-size: 18px; font-weight: bold; border-radius: 16px; cursor: pointer; width: 100%; }
+        #status-box { margin-top: 20px; padding: 20px; border-radius: 16px; display: none; font-size: 20px; font-weight: 700; }
+        .status-preparing { background-color: #fffbeb; color: #d97706; border: 1px solid #fde68a; }
+        .status-ready { background-color: #f0fdf4; color: #16a34a; border: 1px solid #bbf7d0; }
+        .status-error { background-color: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+        #receipt-box { display: none; margin-top: 20px; text-align: left; background: #f8fafc; padding: 20px; border-radius: 16px; border: 1px solid #e2e8f0; }
+        .receipt-item { display: flex; justify-content: space-between; font-size: 16px; margin-bottom: 8px; }
+        .receipt-total { display: flex; justify-content: space-between; font-weight: bold; font-size: 20px; margin-top: 15px; border-top: 2px dashed #cbd5e1; padding-top: 15px; }
     </style>
 </head>
 <body>
-    <div class="card">
-        <div id="dot" class="status-dot"></div>
+    <div class="tracker-card">
+        <div id="ws-indicator" class="ws-status"></div>
         <h1>Order Tracker</h1>
-        <input type="number" id="tokenInput" placeholder="Enter Token #">
-        <button onclick="trackOrder()">Track My Order</button>
-        <div id="status-display"></div>
+        <p>Enter your receipt number</p>
+        
+        <input type="number" id="token-input" placeholder="#00">
+        <button onclick="startTracking()">Track Order</button>
+
+        <div id="status-box"></div>
+
+        <div id="receipt-box">
+            <h3 style="margin-top:0; border-bottom:1px solid #cbd5e1; padding-bottom:10px;">🧾 Order Details</h3>
+            <div id="item-list"></div>
+            <div class="receipt-total">
+                <span>Total Bill:</span>
+                <span id="total-bill">₹0</span>
+            </div>
+        </div>
     </div>
 
     <script>
         let currentToken = null;
+        let ws = null;
+        let alreadyNotifiedReady = false;
 
-        // Smart WebSocket Connection
-        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+        function connectWebSocket() {
+            const protocol = window.location.protocol === "https:" ? "wss://" : "ws://";
+            ws = new WebSocket(protocol + window.location.host + "/ws");
 
-        socket.onopen = () => document.getElementById('dot').classList.add('online');
-        socket.onclose = () => document.getElementById('dot').classList.remove('online');
+            ws.onopen = () => document.getElementById("ws-indicator").classList.add("ws-connected");
+            ws.onclose = () => {
+                document.getElementById("ws-indicator").classList.remove("ws-connected");
+                setTimeout(connectWebSocket, 2000); 
+            };
 
-        socket.onmessage = (event) => {
-            const data = JSON.parse(event.data);
-            if (currentToken && data.token_number == currentToken && data.status === 'ready') {
-                updateUI('ready', '✅ YOUR ORDER IS READY!');
-                alert("Order #" + currentToken + " is ready!");
-            }
-        };
+            ws.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                if (data.token_number == currentToken && data.status === "ready") {
+                    notifyReady();
+                }
+            };
+        }
+        connectWebSocket();
 
-        async function trackOrder() {
-            const val = document.getElementById('tokenInput').value;
-            if(!val) return;
-            currentToken = val;
+        function notifyReady() {
+            if (alreadyNotifiedReady) return;
+            alreadyNotifiedReady = true;
+
+            showStatus("ready", "✅ Ready for pickup!");
+
+            if (navigator.vibrate) navigator.vibrate([500, 200, 500]);
+
+            let speech = new SpeechSynthesisUtterance("Order " + currentToken + " is ready for pickup!");
+            window.speechSynthesis.speak(speech);
+
+            alert("Order #" + currentToken + " is ready!");
+        }
+
+        async function startTracking() {
+            const token = document.getElementById("token-input").value;
+            if (!token) return;
+            
+            currentToken = parseInt(token);
+            alreadyNotifiedReady = false;
+            showStatus("preparing", "Syncing...");
+            document.getElementById("receipt-box").style.display = "block";
 
             try {
-                const res = await fetch(`/order-status/${currentToken}`);
-                const data = await res.json();
-                updateUI(data.status, data.status === 'ready' ? '✅ READY!' : '👨‍🍳 PREPARING...');
-            } catch (e) {
-                alert("Order not found");
+                const response = await fetch(`/order-status/${currentToken}`);
+
+                if (response.status === 404) {
+                    showStatus("error", "❌ Order not found.");
+                    document.getElementById("receipt-box").style.display = "none";
+                    return;
+                }
+
+                const data = await response.json();
+
+                if (data.status === "preparing") showStatus("preparing", "👨‍🍳 Cooking in progress...");
+                else if (data.status === "ready") showStatus("ready", "✅ Ready for pickup!");
+                else {
+                    showStatus("error", "❌ Order not found.");
+                    document.getElementById("receipt-box").style.display = "none";
+                    return;
+                }
+
+                const itemList = document.getElementById("item-list");
+                itemList.innerHTML = "";
+                let total = 0;
+                
+                if (data.items && data.items.length > 0) {
+                    data.items.forEach(item => {
+                        const div = document.createElement("div");
+                        div.className = "receipt-item";
+
+                        const nameSpan = document.createElement("span");
+                        nameSpan.textContent = item.qty + "x " + item.name;
+
+                        const priceSpan = document.createElement("span");
+                        priceSpan.textContent = "₹" + (item.price * item.qty);
+
+                        div.appendChild(nameSpan);
+                        div.appendChild(priceSpan);
+                        itemList.appendChild(div);
+
+                        total += (item.price * item.qty);
+                    });
+                    document.getElementById("total-bill").innerText = "₹" + total;
+                }
+            } catch (error) {
+                console.error("Error fetching order:", error);
             }
         }
 
-        function updateUI(status, text) {
-            const display = document.getElementById('status-display');
-            display.style.display = 'block';
-            display.className = status;
-            display.innerText = text;
+        function showStatus(type, message) {
+            const statusBox = document.getElementById("status-box");
+            statusBox.style.display = "block";
+            statusBox.className = `status-${type}`;
+            statusBox.textContent = message;
         }
     </script>
 </body>
